@@ -43,8 +43,8 @@ closed 不要求删除目录。用户明确决定保留干净 worktree 或未合
 2. 决策记原因、反馈记用户纠正、知识库记可复用结论，没有新结论就不新增文档。业务结论标题写清项目及适用范围。
 3. 阶段结束或暂停即更新任务：实施、命令、目录、结果、未验证范围、阻塞和下一步。尚未提交也要交接。
 4. 清空当前执行项时 STATUS.md 写“当前任务：无（等待用户指定）”；其他 review、paused 等任务继续由 context 自动汇总，禁止以待命掩盖它们。
-5. 执行 node tooling/workspace.mjs check；工具变更再运行 node --test tests/workspace.test.mjs tests/worktree.test.mjs。
-6. check 验证文件、链接、任务元数据、状态与目录责任冲突；Git 现场的脏目录或分支漂移在 context 提示，不为通过检查自动修复。
+5. 执行 node tooling/workspace.mjs check 及 node tooling/workspace.mjs diagnose；工具变更再运行 node --test tests/workspace.test.mjs tests/worktree.test.mjs tests/session.test.mjs。
+6. check 验证结构和适配一致性；diagnose 只读检查目录存在、工作树归属、基础提交及关闭任务现场。error 返回非零，warning 保留提示；不要为通过检查而自动修复或清理代码。
 
 ## 收尾清单
 在任务的“收尾”逐项说明：
@@ -55,10 +55,12 @@ closed 不要求删除目录。用户明确决定保留干净 worktree 或未合
 - 分支：保留或删除、未合并成果在哪里。
 - 剩余动作：存在则保持合适的未关闭状态；明确无需后续操作才能 closed。
 
+closed 且登记目录的任务必须提供文件头 closeout JSON：disposition 为 retained 或 removed，reason 说明依据，pendingActions 为 false。若后续任务已接管同一目录，不把后续改动误判成原任务遗留；无人接管的关闭目录出现新改动时诊断提示核对。
+
 提交、合并、推送、删除分支和 worktree 都按用户指令执行。worktree 的保留及清理见 [专门说明](worktrees.md)。
 
 ## 决策记录
 memory/decisions/ 一条一个文件，头部 id/status/date，正文含背景与原始需求、假设、判断与决定、否掉的方案和原因、日期。被推翻时保留旧文档并标记 superseded、链接替代记录，再更新索引。
 
 ## 仍需真实验收的能力
-新会话只收到工作区入口时，应能报告当前任务、未关闭任务和下一步。脚本测试不能代替真实客户端加载及跨会话验收；本阶段没有新增启动钩子或跨工具适配。
+接班测试要区分原生读盘、启动脚本注入和钩子注入。最新证据见 [2026-12-01 接班记录](verification/2026-12-01-handoff.md)，工具配置和待手工信任事项见 [工具接入](tool-integration.md)。不能把命令退出码 0 当作模型已正确接班，也不能把钩子单元测试当作客户端实际触发通过。

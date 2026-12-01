@@ -1,0 +1,7 @@
+#!/bin/sh
+# Project-local checks only; no staging, commits, diagnosis repair or cleanup.
+workspace_root=$(git rev-parse --show-toplevel) || exit 1
+cd "$workspace_root" || exit 1
+node tooling/workspace.mjs check || exit 1
+node tooling/sync-adapters.mjs --check-staged || exit 1
+git diff --cached --check || exit 1

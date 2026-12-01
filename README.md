@@ -9,7 +9,8 @@
 ```powershell
 node tooling/workspace.mjs context
 node tooling/workspace.mjs check
-node --test tests/workspace.test.mjs tests/worktree.test.mjs
+node tooling/workspace.mjs diagnose
+node --test tests/workspace.test.mjs tests/worktree.test.mjs tests/session.test.mjs
 ```
 入口见 [AGENTS.md](AGENTS.md)，[INDEX.md](INDEX.md) 按任务带路。context 汇总当前任务、全部未关闭任务、目录归属、分支和未提交改动。“待命”不代表已无遗留工作。
 
@@ -39,6 +40,18 @@ planned → active → review → delivered → closed
 - [知识库](docs/INDEX.md)：流程及可复用技术结论。
 - [协作事件](AI_NOTES.md)：真实发生的关键纠正。
 
-CLAUDE.md 是共享导入入口；各客户端自动加载、启动及压缩后注入、共享 Skills 尚未实测或接通。context 需要显式执行，直接打开业务目录应明确读取控制仓库入口。工具测试只验证工作区工具，不等于业务测试或真实跨会话验收。
+共享交接 Skill 的唯一正文在 skills/workspace-handoff/SKILL.md，三工具适配由脚本生成。clone 或移动控制仓库后运行：
+```powershell
+node tooling/setup.mjs --install-git-hook
+```
+它只安装本控制仓库的提交前检查、更新工具适配，不改全局或业务仓库设置；若已有其他 hooksPath 则保留并报错。手工修改生成入口或 Skill 后，check 和提交前检查会拦截不一致。
+
+Codex 原生启动、恢复及压缩后钩子已配置，须在客户端 /hooks 中审阅并信任才能执行。当前机器原生读盘接班遇到沙箱故障，因此已验证的备用启动方式为：
+```powershell
+.\tooling\start-codex.ps1
+```
+该脚本在启动前注入规则与即时快照；只读新会话接班已验证，但不能代替原生钩子和磁盘工具验收。Claude 和 Cursor 已生成项目入口与共享 Skill，尚未做实际客户端验收。完整说明及来源见 [工具接入](docs/tool-integration.md)，真实验收结果见 [接班记录](docs/verification/2026-12-01-handoff.md)。
+
+直接打开业务目录应明确读取控制仓库入口；这些配置不自动传播到所有外部仓库。工具测试只验证工作区工具，不等于业务测试。
 
 提交、合并、推送和清理都按用户指令及任务约定执行；没有自动删除。规范仓库独立版本化，规则修改也应记录原因与验证。

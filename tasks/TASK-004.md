@@ -1,6 +1,7 @@
 ---
 id: TASK-004
 status: closed
+closeout: {"disposition":"retained","reason":"控制仓库原目录由后续维护任务继续使用，已完成本地基线提交，无剩余动作","pendingActions":false}
 workspaces: [{"repository":"workflow","path":".","mode":"inplace","branch":"main","baseRef":"main","baseCommit":null}]
 ---
 # TASK-004：统一执行规则、任务追踪及规范基线

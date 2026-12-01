@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { listWorktrees } from './worktree.mjs';
+import { syncAdapters } from './sync-adapters.mjs';
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const required = ['AGENTS.md', 'CLAUDE.md', 'INDEX.md', 'STATUS.md', 'README.md',
@@ -24,7 +25,7 @@ export function readTasks(root = defaultRoot) {
     const front = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
     const field = key => front?.match(new RegExp(`^${key}: (.+)$`, 'm'))?.[1].trim();
     const task = { id: field('id'), status: field('status'), file: `tasks/${name}`,
-      title: source.match(/^# (.+)$/m)?.[1].trim() || name, workspaces: [], errors: [] };
+      title: source.match(/^# (.+)$/m)?.[1].trim() || name, workspaces: [], closeout: null, errors: [] };
     if (!front) task.errors.push('缺少任务文件头');
     if (task.id !== name.slice(0, -3)) task.errors.push('id 必须与文件名一致');
     if (!taskStates.includes(task.status)) task.errors.push('任务状态无效');
@@ -32,6 +33,15 @@ export function readTasks(root = defaultRoot) {
       task.workspaces = JSON.parse(field('workspaces'));
       if (!Array.isArray(task.workspaces)) throw new Error();
     } catch { task.workspaces = []; task.errors.push('workspaces 必须为单行 JSON 数组'); }
+    if (field('closeout')) {
+      try { task.closeout = JSON.parse(field('closeout')); }
+      catch { task.errors.push('closeout 必须为单行 JSON 对象'); }
+    }
+    if (task.status === 'closed' && task.workspaces.length &&
+        (!['retained', 'removed'].includes(task.closeout?.disposition) ||
+        typeof task.closeout?.reason !== 'string' || !task.closeout.reason.trim() || task.closeout?.pendingActions !== false)) {
+      task.errors.push('已关闭且登记目录的任务必须说明 closeout disposition、reason 及 pendingActions:false');
+    }
     for (const workspace of task.workspaces) {
       if (!workspace || typeof workspace !== 'object' || typeof workspace.repository !== 'string' ||
           typeof workspace.path !== 'string' || !workspace.path || !['inplace', 'worktree'].includes(workspace.mode) ||
@@ -177,6 +187,56 @@ function renderOpenTasks(root, tasks) {
   }).join('\n\n');
 }
 
+export function diagnoseWorkspace(root = defaultRoot) {
+  const config = JSON.parse(read(root, 'workspace.json'));
+  const tasks = readTasks(root);
+  const issues = [];
+  const report = (level, code, message) => issues.push({ level, code, message });
+  for (const task of tasks) {
+    for (const error of task.errors) report('error', 'task-metadata', `${task.id || task.file}：${error}`);
+    for (const workspace of task.workspaces) {
+      if (!workspace || typeof workspace.path !== 'string') continue;
+      const repo = config.repositories.find(item => item.id === workspace.repository);
+      if (!repo) { report('error', 'unknown-repository', `${task.id}：未登记仓库 ${workspace.repository}`); continue; }
+      const source = path.resolve(root, repo.path);
+      const dir = path.resolve(root, workspace.path);
+      try {
+        if (workspace.baseCommit) git(source, ['cat-file', '-e', `${workspace.baseCommit}^{commit}`]);
+      } catch { report('error', 'missing-base', `${task.id}：基础提交不存在或源仓库不可读 ${workspace.baseCommit}`); }
+      if (task.status === 'closed' && task.closeout?.disposition === 'removed') {
+        // 目录可能已被后续任务重新使用；不将其当成原任务的遗留修改。
+        if (fs.existsSync(dir) && !ownersFor(root, tasks, dir).length) report('warning', 'removed-path-present', `${task.id}：声明移除的目录仍存在，请核对 ${dir}`);
+        continue;
+      }
+      if (!fs.existsSync(dir)) { report('error', 'missing-directory', `${task.id}：登记目录不存在 ${dir}`); continue; }
+      if (task.status === 'closed' && ownersFor(root, tasks, dir).length) continue;
+      try {
+        const top = git(dir, ['rev-parse', '--show-toplevel']);
+        if (normalizePath(fs.realpathSync(top)) !== normalizePath(fs.realpathSync(dir))) throw new Error('不是 Git 根目录');
+        const common = git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+        const sourceCommon = git(source, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+        if (normalizePath(fs.realpathSync(common)) !== normalizePath(fs.realpathSync(sourceCommon))) report('error', 'wrong-repository', `${task.id}：工作目录不属于登记源仓库 ${dir}`);
+        if (workspace.mode === 'worktree' && !listWorktrees(source).some(tree => normalizePath(tree.path) === normalizePath(dir))) report('error', 'unregistered-worktree', `${task.id}：Git 未登记此 worktree ${dir}`);
+        if (workspace.mode === 'inplace' && normalizePath(source) !== normalizePath(dir)) report('error', 'inplace-path-mismatch', `${task.id}：inplace 路径不同于登记源目录 ${dir}`);
+        const branch = git(dir, ['branch', '--show-current']) || 'detached HEAD';
+        if (branch !== workspace.branch) report('warning', 'branch-drift', `${task.id}：实际分支 ${branch}，登记 ${workspace.branch}`);
+        if (task.status === 'closed' && git(dir, ['status', '--porcelain=v1', '--untracked-files=normal'])) report('warning', 'closed-dirty', `${task.id}：已关闭的保留目录出现未交代改动，请重新核对归属 ${dir}`);
+      } catch { report('error', 'unreadable-git', `${task.id}：无法核对 Git 目录或源仓库 ${dir}`); }
+    }
+  }
+  for (const repo of config.repositories.filter(item => item.status === 'managed')) {
+    const source = path.resolve(root, repo.path);
+    try {
+      for (const tree of listWorktrees(source)) {
+        if (!ownersFor(root, tasks, tree.path).length && git(tree.path, ['status', '--porcelain=v1', '--untracked-files=normal'])) {
+          report('warning', 'unowned-dirty', `${repo.id}：目录有改动但无未关闭任务关联 ${tree.path}`);
+        }
+      }
+    } catch { report('warning', 'repository-unavailable', `${repo.id}：现场暂不可读 ${source}`); }
+  }
+  return issues;
+}
+
 export function renderContext(root = defaultRoot) {
   const config = JSON.parse(read(root, 'workspace.json'));
   const status = read(root, 'STATUS.md');
@@ -188,6 +248,8 @@ export function renderContext(root = defaultRoot) {
     renderOpenTasks(root, tasks),
     '# Git 现场（只读元数据，不读取密钥和完整 diff）',
     ...config.repositories.map(repo => repositorySnapshot(root, repo, true, tasks)),
+    '# 现场诊断（只报告，不自动修复）',
+    ...diagnoseWorkspace(root).map(issue => `[${issue.level}/${issue.code}] ${issue.message}`),
     '按 INDEX.md 加载任务相关资料；外部仓库登记不构成修改授权。'];
   return blocks.join('\n\n');
 }
@@ -196,10 +258,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const command = process.argv[2];
   try {
     if (command === 'check') {
-      const errors = checkWorkspace();
+      const errors = [...checkWorkspace(), ...syncAdapters().map(file => `工具适配不一致：${file}，运行 sync-adapters.mjs --write 后审核变化`)];
       if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }
       else console.log('PASS：必要文件、当前任务、文档链接与决策结构检查通过。');
     } else if (command === 'context') console.log(renderContext());
-    else { console.error('用法：node tooling/workspace.mjs <context|check>'); process.exitCode = 1; }
+    else if (command === 'diagnose') {
+      const issues = diagnoseWorkspace();
+      console.log(issues.length ? issues.map(issue => `[${issue.level}/${issue.code}] ${issue.message}`).join('\n') : 'PASS：Git 现场及任务收尾安排一致。');
+      if (issues.some(issue => issue.level === 'error')) process.exitCode = 1;
+    } else { console.error('用法：node tooling/workspace.mjs <context|check|diagnose>'); process.exitCode = 1; }
   } catch (error) { console.error(`工作区工具失败：${error.message}`); process.exitCode = 1; }
 }

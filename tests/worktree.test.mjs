@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addWorktree, listWorktrees, runGit } from '../tooling/worktree.mjs';
-import { renderContext } from '../tooling/workspace.mjs';
+import { renderContext, diagnoseWorkspace } from '../tooling/workspace.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -76,4 +76,49 @@ test('保留已存在的目标目录和分支，不覆盖任务现场', t => {
   assert.throws(() => addWorktree(temp, 'example', 'existing', 'HEAD'), /分支已存在/);
   assert.throws(() => addWorktree(temp, 'example', 'bad-base', 'missing-ref'), /基础 ref 无法解析/);
   assert.equal(listWorktrees(source).length, 1);
+});
+
+function diagnoseFixture(t) {
+  const { temp, source } = fixture(t);
+  fs.rmSync(path.join(temp, 'tasks'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(temp, 'tasks'));
+  const baseCommit = runGit(source, ['rev-parse', 'HEAD']);
+  return { temp, source, baseCommit };
+}
+
+function registerTask(root, workspace, status = 'active', closeout = null) {
+  fs.writeFileSync(path.join(root, 'tasks/TASK-099.md'),
+    `---\nid: TASK-099\nstatus: ${status}\nworkspaces: ${JSON.stringify([workspace])}\n${closeout ? `closeout: ${JSON.stringify(closeout)}\n` : ''}---\n# TASK-099\n`);
+}
+
+test('诊断发现目录丢失和无效基础提交，不改写现场', t => {
+  const { temp, source } = diagnoseFixture(t);
+  registerTask(temp, { repository: 'example', path: './gone', mode: 'worktree', branch: 'codex/test', baseRef: 'HEAD', baseCommit: 'f'.repeat(40) });
+  const before = runGit(source, ['status', '--porcelain=v1']);
+  const issues = diagnoseWorkspace(temp);
+  assert.ok(issues.some(issue => issue.code === 'missing-directory'));
+  assert.ok(issues.some(issue => issue.code === 'missing-base'));
+  assert.equal(runGit(source, ['status', '--porcelain=v1']), before);
+});
+
+test('关闭任务必须有收尾安排，保留目录出现新改动会提示', t => {
+  const { temp, source, baseCommit } = diagnoseFixture(t);
+  const workspace = { repository: 'example', path: './source', mode: 'inplace', branch: 'main', baseRef: 'HEAD', baseCommit };
+  registerTask(temp, workspace, 'closed');
+  assert.ok(diagnoseWorkspace(temp).some(issue => issue.code === 'task-metadata'));
+  registerTask(temp, workspace, 'closed', { disposition: 'retained', reason: '保留干净目录', pendingActions: false });
+  assert.deepEqual(diagnoseWorkspace(temp), []);
+  fs.appendFileSync(path.join(source, 'file.txt'), 'new changes\n');
+  assert.ok(diagnoseWorkspace(temp).some(issue => issue.code === 'closed-dirty'));
+});
+
+test('工作目录指向其他 Git 仓库时不能冒充已登记 worktree', t => {
+  const { temp, baseCommit } = diagnoseFixture(t);
+  const other = path.join(temp, 'other');
+  fs.mkdirSync(other);
+  runGit(other, ['init', '-b', 'main']);
+  registerTask(temp, { repository: 'example', path: './other', mode: 'worktree', branch: 'main', baseRef: 'HEAD', baseCommit });
+  const issues = diagnoseWorkspace(temp);
+  assert.ok(issues.some(issue => issue.code === 'wrong-repository'));
+  assert.ok(issues.some(issue => issue.code === 'unregistered-worktree'));
 });

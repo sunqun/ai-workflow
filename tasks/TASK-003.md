@@ -1,12 +1,13 @@
 ---
 id: TASK-003
-status: review
+status: closed
+closeout: {"disposition":"retained","reason":"已审查并本地合并；干净 worktree 和任务分支保留供追溯，不再有待执行收尾动作","pendingActions":false}
 workspaces: [{"repository":"ai-shop","path":"worktrees/ai-shop/simplify-clarification","mode":"worktree","branch":"codex/simplify-clarification","baseRef":"main","baseCommit":"863f9fcae2698c157d3aebcdf69d31ef5c8f59c5"}]
 ---
 # TASK-003：ai-shop 澄清类型中转清理
 
 ## 状态
-待审核。代码实施和记录的默认检查已完成，但尚未提交、合并或确认收尾；不能视为已关闭。
+已关闭（2026-12-01）。用户同意按顺序进行审核收尾；复验后已本地提交并合并，目录与分支明确保留。
 
 ## 原始要求与验收
 用户要求接入 C:/document/ai-shop，建立独立分支，审查 lib/domain/assistant/clarification.ts 是否必要；可直接引用时移除中转。
@@ -40,7 +41,10 @@ workspaces: [{"repository":"ai-shop","path":"worktrees/ai-shop/simplify-clarific
 - 未运行测试、构建和端到端验收；项目要求未明确授权时仅运行默认 typecheck/lint。
 
 ## 阻塞和下一步
-下一步由用户审核变更并决定提交、合并及目录保留方式；本轮不恢复或修改其业务代码。原默认检查结果属于执行当时，后续变更后须重新验证。
+无待执行动作。后续新任务另行登记，不能把本任务的验证结果冒充后续变更的验证。
 
 ## 收尾
-实际状态：未提交、未合并、未推送；任务分支、worktree 和 3 个文件的未提交改动均保留；源目录未提交改动保持原样。
+- 2026-12-01 复核：仅类型迁移及引用调整，结构和公开导出保留；重新执行 typecheck、lint 和 diff 检查通过。
+- 任务提交：`da45b8e`；已合并至 ai-shop/main，合并提交 `5b7cb0e`。未推送。
+- worktree 工作目录干净，分支 codex/simplify-clarification 和目录明确保留供追溯；未删除、未重置。
+- 源目录原有文档删除及未跟踪文件与收尾前一致，不纳入任务提交，不自行认领。

@@ -76,7 +76,7 @@ function taskFixture(t) {
 
 function writeTask(root, id, status, workspaces = []) {
   fs.writeFileSync(path.join(root, 'tasks', `${id}.md`),
-    `---\nid: ${id}\nstatus: ${status}\nworkspaces: ${JSON.stringify(workspaces)}\n---\n# ${id}：测试任务\n`);
+    `---\nid: ${id}\nstatus: ${status}\nworkspaces: ${JSON.stringify(workspaces)}\n${status === 'closed' && workspaces.length ? 'closeout: {"disposition":"retained","reason":"测试明确保留","pendingActions":false}\n' : ''}---\n# ${id}：测试任务\n`);
 }
 
 test('待命仍汇总 review 任务，缺失目录明确提示，不自动关闭', t => {

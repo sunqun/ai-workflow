@@ -10,7 +10,8 @@
       "commands": {
         "context": "node tooling/workspace.mjs context",
         "check": "node tooling/workspace.mjs check",
-        "test": "node --test tests/workspace.test.mjs tests/worktree.test.mjs"
+        "diagnose": "node tooling/workspace.mjs diagnose",
+        "test": "node --test tests/workspace.test.mjs tests/worktree.test.mjs tests/session.test.mjs"
       }
     },
     {

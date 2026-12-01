@@ -32,3 +32,9 @@ mode 为 inplace（原目录）或 worktree（隔离目录）。path 可相对�
 
 ## 收尾
 实际提交、审核、合并、推送状态；目录和分支保留还是清理、未提交改动归属。仅按用户指令执行，不要求任务结束就强制删除 worktree。
+
+关闭且登记目录时，在文件头增加单行 JSON，例如：
+```text
+closeout: {"disposition":"retained","reason":"任务已交付，明确保留干净目录和分支供追溯，无剩余动作","pendingActions":false}
+```
+只有已实际移除目录才使用 removed。仍有待执行动作时不关闭。
