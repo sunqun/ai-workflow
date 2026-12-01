@@ -1,0 +1,27 @@
+{
+  "name": "ai-workflow",
+  "purpose": "通用 AI 协作工作区：规则、状态、记忆、交接与任务 worktree",
+  "repositories": [
+    {
+      "id": "workflow",
+      "path": ".",
+      "status": "managed",
+      "role": "协作控制仓库；不承载业务需求或自动登记外部项目",
+      "commands": {
+        "context": "node tooling/workspace.mjs context",
+        "check": "node tooling/workspace.mjs check",
+        "test": "node --test tests/workspace.test.mjs tests/worktree.test.mjs"
+      }
+    },
+    {
+      "id": "ai-shop",
+      "path": "C:/document/ai-shop",
+      "status": "managed",
+      "role": "用户接入的网页商品项目；具体变更范围与工作目录见对应任务",
+      "commands": {
+        "typecheck": "npm run typecheck -- --incremental false",
+        "lint": "npm run lint"
+      }
+    }
+  ]
+}
