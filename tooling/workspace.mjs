@@ -237,13 +237,15 @@ export function diagnoseWorkspace(root = defaultRoot) {
   return issues;
 }
 
-export function renderContext(root = defaultRoot) {
+export function renderContext(root = defaultRoot, source = 'command') {
   const config = JSON.parse(read(root, 'workspace.json'));
   const status = read(root, 'STATUS.md');
   const tasks = readTasks(root);
   const task = status.match(/\]\((tasks\/TASK-\d+\.md)\)/)?.[1];
   const blocks = ['# 会话交接摘要', `生成时间：${new Date().toISOString()}（UTC，即时生成）`,
-    '请先阅读 AGENTS.md。此摘要由命令显式生成，并非已安装的自动注入钩子。',
+    source === 'SessionStart'
+      ? '来源：SessionStart 钩子即时收集。请先阅读 AGENTS.md；只读现场不代表业务执行授权。'
+      : '来源：workspace context 命令即时收集。请先阅读 AGENTS.md；命令输出本身不等于自动注入，也不代表业务执行授权。',
     status, task ? read(root, task) : /^- 当前任务：无（等待用户指定）\s*$/m.test(status) ? '当前待命：没有已指定任务，不自行创建业务任务。' : '未定位当前任务，请修复 STATUS.md。', read(root, 'memory/INDEX.md'),
     renderOpenTasks(root, tasks),
     '# Git 现场（只读元数据，不读取密钥和完整 diff）',

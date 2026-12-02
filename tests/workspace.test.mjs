@@ -43,7 +43,7 @@ test('上下文包含任务状态、记忆及缺失外部目录提示', t => {
   assert.match(context, /当前任务/);
   assert.match(context, /D-001/);
   assert.match(context, /目录不存在/);
-  assert.match(context, /并非已安装的自动注入钩子/);
+  assert.match(context, /来源：workspace context 命令即时收集/);
 });
 test('没有用户任务时允许明确待命，且不会报告丢失任务', t => {
   const temp = fixture(t);

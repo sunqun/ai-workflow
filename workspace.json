@@ -23,6 +23,17 @@
         "typecheck": "npm run typecheck -- --incremental false",
         "lint": "npm run lint"
       }
+    },
+    {
+      "id": "ai-shop-mcp",
+      "path": "C:/document/ai-shop-mcp",
+      "status": "managed",
+      "role": "用户指定的 MCP Server 项目；OAuth 授权客户端与商城 API 适配，具体改动范围见对应任务",
+      "commands": {
+        "typecheck": "npm run typecheck",
+        "build": "npm run build",
+        "test": "npm test"
+      }
     }
   ]
 }

@@ -9,7 +9,7 @@ export function hookOutput(event, workspaceRoot = root) {
   if (!event || event.hook_event_name !== 'SessionStart') throw new Error('只接受 SessionStart 事件。');
   const rules = fs.readFileSync(path.join(workspaceRoot, 'AGENTS.md'), 'utf8');
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext:
-    `工作区入口及即时现场（只读收集，不是执行授权）：\n${rules}\n\n${renderContext(workspaceRoot)}` } };
+    `工作区入口及即时现场（只读收集，不是执行授权）：\n${rules}\n\n${renderContext(workspaceRoot, 'SessionStart')}` } };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
